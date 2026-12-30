@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Comic Panel Studio Browser</title>
+  <style>
+    body{font:16px system-ui;background:#151b29;color:#f3f5ff;max-width:1000px;margin:auto;padding:20px}
+    button,select,input{font:inherit;padding:8px;margin:5px;background:#293951;color:white;border:1px solid #7284a3;border-radius:6px}
+    button{cursor:pointer;background:#4164ad}
+    #editor{display:none}
+    #stage{position:relative;max-width:700px}
+    img{display:block;width:100%}
+    svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+    .box{fill:#55aaff22;stroke:#49bdff;stroke-width:3;vector-effect:non-scaling-stroke}
+    .selected{stroke:#ffcb57}
+    .handle{fill:#ffcb57}
+    p{color:#b9c6e3}
+  </style>
+</head>
+<body>
+  <h1>Comic Panel Studio</h1>
+  <p>Import CBZ or image files, adjust panel rectangles, and download a ZIP named after the source file.</p>
+  <input id="file" type="file" multiple accept=".cbz,.png,.jpg,.jpeg,.webp">
+  <button id="upload">Import</button>
+  <div id="status" role="status"></div>
+  <section id="editor">
+    <p>
+      <label>Character reference (optional) <input id="reference" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <button id="setref">Set reference</button>
+    </p>
+    <p>
+      <label>Page <select id="page"></select></label>
+      <button id="add">Add panel</button>
+      <button id="remove">Remove selected</button>
+      <label>Export
+        <select id="mode"><option value="both">Both</option><option value="pages">Full pages</option><option value="panels">Panels</option></select>
+      </label>
+      <select id="fmt"><option>JPEG</option><option>PNG</option></select>
+      <button id="save">Download ZIP</button>
+    </p>
+    <p>Click a box to select; drag to move; drag the yellow corner to resize.</p>
+    <div id="stage"><img id="img" alt="Comic page"><svg id="overlay"></svg></div>
+  </section>
+  <script>
+  (()=>{const $=id=>document.getElementById(id);let job=null,idx=0,sel=-1,drag=null;const msg=t=>$('status').textContent=t;
+  async function call(url,options){let r=await fetch(url,options);if(!r.ok){let j=await r.json();throw Error(j.detail||r.status)}return r}
+  $('upload').onclick=async()=>{let files=$('file').files;if(!files.length)return msg('Choose a file');try{msg('Importing…');let form=new FormData();for(let f of files)form.append('files',f);job=await(await call('/upload',{method:'POST',body:form})).json();$('page').replaceChildren();job.pages.forEach((p,i)=>{let o=document.createElement('option');o.value=i;o.textContent=`${i+1}: ${p.name}`;$('page').append(o)});$('editor').style.display='block';idx=0;sel=-1;show();msg(`Imported ${job.pages.length} page(s)`)}catch(e){msg(e.message)}};
+  $('page').onchange=()=>{idx=Number($('page').value);sel=-1;show()};
+  function show(){$('img').src=`/image/${job.session}/${idx}`;draw()}
+  function draw(){let p=job.pages[idx],svg=$('overlay');svg.setAttribute('viewBox',`0 0 ${p.width} ${p.height}`);svg.replaceChildren();p.boxes.forEach((b,i)=>{let r=document.createElementNS('http://www.w3.org/2000/svg','rect');for(let [k,v] of Object.entries({x:b[0],y:b[1],width:b[2]-b[0],height:b[3]-b[1]}))r.setAttribute(k,v);r.setAttribute('class','box'+(sel===i?' selected':''));r.dataset.i=i;svg.append(r);if(i===sel){let h=document.createElementNS('http://www.w3.org/2000/svg','circle');h.setAttribute('cx',b[2]);h.setAttribute('cy',b[3]);h.setAttribute('r',Math.max(8,p.width*.009));h.setAttribute('class','handle');h.dataset.i=i;h.dataset.resize='1';svg.append(h)}})}
+  function point(e){let r=$('overlay').getBoundingClientRect(),p=job.pages[idx];return [(e.clientX-r.left)*p.width/r.width,(e.clientY-r.top)*p.height/r.height]}
+  $('overlay').onpointerdown=e=>{if(e.target.dataset.i===undefined)return;sel=Number(e.target.dataset.i);drag={p:point(e),b:[...job.pages[idx].boxes[sel]],resize:!!e.target.dataset.resize};$('overlay').setPointerCapture(e.pointerId);draw()};
+  $('overlay').onpointermove=e=>{if(!drag)return;let p=job.pages[idx],v=point(e),dx=v[0]-drag.p[0],dy=v[1]-drag.p[1],b=drag.b,n;if(drag.resize)n=[b[0],b[1],Math.min(p.width,Math.max(b[0]+10,b[2]+dx)),Math.min(p.height,Math.max(b[1]+10,b[3]+dy))];else{let x=Math.max(0,Math.min(p.width-b[2]+b[0],b[0]+dx)),y=Math.max(0,Math.min(p.height-b[3]+b[1],b[1]+dy));n=[x,y,x+b[2]-b[0],y+b[3]-b[1]]}p.boxes[sel]=n.map(Math.round);draw()};
+  $('overlay').onpointerup=()=>drag=null;
+  $('add').onclick=()=>{let p=job.pages[idx];p.boxes.push([Math.round(p.width*.25),Math.round(p.height*.25),Math.round(p.width*.75),Math.round(p.height*.75)]);sel=p.boxes.length-1;draw()};
+  $('remove').onclick=()=>{if(sel>=0){job.pages[idx].boxes.splice(sel,1);sel=-1;draw()}};
+  $('setref').onclick=async()=>{let f=$('reference').files[0];if(!f)return msg('Choose a reference image');try{let form=new FormData();form.append('file',f);await call(`/reference/${job.session}`,{method:'POST',body:form});msg('Reference loaded; reference added; matching PNGs will be included in ZIP')}catch(e){msg(e.message)}};
+  $('save').onclick=async()=>{try{msg('Creating ZIP…');let r=await call('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:job.session,boxes:job.pages.map(p=>p.boxes),mode:$('mode').value,fmt:$('fmt').value})});let u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=job.name+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);msg('ZIP created')}catch(e){msg(e.message)}}
+  })();
+  </script>
+</body>
+</html>

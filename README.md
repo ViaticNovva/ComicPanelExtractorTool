@@ -1,85 +1,50 @@
-# Comic Panel Studio
+# Comic Panel Studio Desktop (alpha)
 
-**Version 0.3 alpha** | Local browser-based comic page and panel extractor for Windows, Linux, and macOS.
+A **desktop application**, separate from the browser-based prototype. Import CBZ files or individual comic-page images and export complete pages, detected panels, or both to a ZIP. The default ZIP filename is inherited from a single CBZ file. Optional character-reference matching ranks visually similar **whole panels** and exports them as PNGs.
 
-Import CBZ, PDF, PNG, JPEG, or WEBP files, extract detected panels, and download organized ZIP archives. You can also provide a character reference image to rank visually similar panels and export candidates as PNGs.
+## Get the Windows executable
 
-> **Alpha software:** This is a Python application with a local browser UI, not a standalone `.exe` or hosted website. Panel detection and character matching are experimental. Review results before relying on them.
+**GitHub Actions (recommended):** Open **Actions -> Windows desktop build -> Run workflow**. Once it finishes, download the `ComicPanelStudio-Windows` artifact containing `ComicPanelStudio.exe`. This build runs on GitHub's Windows runner and does not require Python on the end user's PC.
 
-## Features
+**Build locally on Windows:** Install Python 3.10+, extract this project, and double-click `Build_Windows_EXE.bat`. The result will be in `dist/ComicPanelStudio.exe`.
 
-- Import **CBZ, PDF, JPG, PNG, WEBP**, including multiple files.
-- Import public direct-image URLs or simple HTML pages with same-host image tags.
-- Automatically detect comic panels using OpenCV contours.
-- Add, move, resize, or remove panel boxes.
-- Export **full pages**, **detected panels**, or **both** to ZIP.
-- Output **JPEG** (quality 70-100) or **PNG**; original page dimensions retained for full-page export.
-- Upload a reference image and rank similar panels; export candidate PNGs and `match_scores.csv`.
+**Run from source:** Double-click `Run_Desktop.bat` on Windows. This installs Python packages and opens the desktop window.
 
-**Character matching is not character identification.** It uses color histograms and ORB feature similarity across whole panels. It cannot isolate a character within a panel, and false matches are expected. No internet-wide character search is implemented.
+## Tutorial
 
-## Quick start (Windows)
+1. Open Comic Panel Studio.
+2. Click **Open CBZ or image files** and select a CBZ, or one or more page images.
+3. Click **Edit detected panels** to add, move, resize, or remove boxes page by page. Click **Done** to save the edits.
+4. Choose export mode: **both**, **pages**, or **panels**.
+5. Choose **JPEG** or **PNG** and set JPEG quality (70-100).
+6. Optional: click **Choose character reference**, then select a cropped character picture. Adjust similarity threshold and maximum matches.
+7. Click **Create ZIP** and select the destination. For one CBZ, the suggested ZIP name matches the CBZ filename.
+8. The ZIP contains `full_pages/`, `panels/`, and (if a reference was supplied) `character_matches/` with a score CSV.
 
-1. Install **Python 3.10 or newer**. Select **Add Python to PATH** during installation.
-2. Download this repository (Code -> Download ZIP), then extract it.
-3. Double-click `Start.bat` in the extracted project folder.
-4. Allow dependencies to install on first launch.
-5. If the browser does not open automatically, visit **http://127.0.0.1:7860**.
-6. Import your comic and use the controls to review/export it.
+## Limitations
 
-The command window must remain open while using the app. Close it to stop the local server.
+- The desktop app includes manual panel editing. PDF support and URL importing remain browser-only.
+- The panel detector uses OpenCV contours; complex layouts can produce incorrect boxes.
+- Character reference matching is a heuristic based on color and image features. It does **not** reliably identify characters or isolate them from panels.
+- Maximum 500 pages per job, 25 MB per image, 35 megapixels per image.
+- This is an unsigned prototype. Test before public release.
 
-## Step-by-step tutorial
-
-See **[TUTORIAL.md](TUTORIAL.md)** for CBZ-to-JPEG conversion, full-page/panel ZIP exports, and reference-image matching with troubleshooting.
-
-## Run manually (Linux/macOS/Windows)
-
-```bash
-python -m venv .venv
-# Linux/macOS: source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 7860
-```
-
-## Run tests
+## Testing
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Project files
+## Browser extractor
 
-- `app.py`: local FastAPI backend and import/export endpoints
-- `engine.py`: image parsing, panel detection, JPEG/PNG ZIP export, reference matching
-- `static/index.html`: browser UI
-- `Start.bat`: Windows launcher
-- `requirements.txt`: Python dependencies
-- `tests/`: unit tests
-- `TUTORIAL.md`: user guide
+Run `Run_Browser.bat` to launch the browser interface. It supports multiple CBZ/image uploads, character reference matching, panel box editing and JPEG/PNG ZIP export with the original CBZ name. The desktop and browser versions share `core.py`.
 
-## Limits and safety
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for release text.
 
-- Up to 60 pages per job; upload limit 120 MB total; individual decoded images limited to 35 megapixels.
-- URL importer handles public direct images and ordinary same-host HTML `<img>` links only. No JavaScript rendering, paywall bypass, DRM bypass, authentication, or arbitrary-site support.
-- URL fetch safeguards are basic; **do not expose this development server to the public internet**.
-- In-memory sessions expire after approximately one hour; no database or persistent upload storage.
-- Panel reading order is approximate. The Re-detect button is a placeholder; reimport to re-run detection.
-- Processing large books may use substantial memory. For copyrighted material, only process or download content you have permission to use.
+## Multiple chapters + one reference
 
-## Credits
+Select several CBZ files together in the desktop file picker. All chapters are processed in one job. Their full pages and panels are organized under `chapters/<CBZ filename>/` in the exported ZIP. Multiple character references can be added to rank candidate panels across all selected chapters.
 
-Inspired by [adenzu/Manga-Panel-Extractor](https://github.com/adenzu/Manga-Panel-Extractor), an MIT-licensed project. **No source code or model weights from that repository are included here.** This version uses a separate classical OpenCV implementation and does not bundle a YOLO model.
+## Optional AI mode
 
-## Roadmap
-
-- Improve panel detection and reading-order controls.
-- Add reliable image-model-based character detection and region cropping.
-- Add progress feedback and cancellation for large jobs.
-- Package as a standalone Windows executable after Windows compatibility testing.
-- Add screenshot examples and CI testing.
-
-## License
-
-**License not yet selected.** Before publishing publicly, choose and add an appropriate `LICENSE` file to tell others what reuse is permitted. Third-party dependencies retain their own licenses.
+Install `requirements-ai.txt` into the desktop Python environment, then select `semantic`. This uses OpenCLIP image embeddings to compare pose and appearance more flexibly. The pretrained weights download on first use and require internet access.
