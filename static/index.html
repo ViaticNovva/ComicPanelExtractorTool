@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Comic Panel Studio</title>
+  <style>
+    :root{font-family:system-ui,Segoe UI,sans-serif;color:#e8efff;background:#101521}*{box-sizing:border-box}body{margin:0}header{padding:26px max(20px,calc((100% - 1080px)/2));background:#192338;border-bottom:1px solid #334158}h1{margin:0;font-size:28px}header p{color:#b6c5df;margin-bottom:0}main{max-width:1080px;margin:auto;padding:22px}.card{background:#1c273a;border:1px solid #34435b;border-radius:14px;padding:20px;margin-bottom:18px}h2{font-size:18px;margin:0 0 15px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}input[type=url]{flex:1;min-width:200px}input,button,select{font:inherit;border-radius:8px;padding:10px;border:1px solid #53627a;background:#121a29;color:#f3f6ff}input[type=file]{max-width:100%}button{background:#4979e6;border:0;font-weight:650;cursor:pointer}button:disabled{opacity:.5;cursor:default}button.secondary{background:#34465e}.hint{font-size:13px;color:#b4c5dc}#status{min-height:22px;color:#a8d8ff}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px}#stage{position:relative;line-height:0;user-select:none;touch-action:none}#pageImage{display:block;width:100%;height:auto;border-radius:6px}#overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.box{fill:rgba(68,155,245,.13);stroke:#54b6ff;stroke-width:3;vector-effect:non-scaling-stroke;cursor:move}.box.selected{stroke:#ffcb5c;fill:rgba(255,203,92,.14)}.handle{fill:#ffcb5c;stroke:#101521;stroke-width:2;vector-effect:non-scaling-stroke;cursor:nwse-resize}#panels{max-height:440px;overflow:auto}.panelrow{display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #38475d;gap:8px}.panelrow button{padding:5px 9px}#editor{display:none}button:focus-visible,input:focus-visible{outline:3px solid #ffcc6d}@media(max-width:760px){.workspace{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header><h1>Comic Panel Studio <span style="color:#8fb4ff">alpha</span></h1><p>Upload comic pages or import publicly accessible images from a URL. Detect, adjust, and export panels.</p></header>
+  <main>
+    <section class="card">
+      <h2>1 · Import pages</h2>
+      <div class="row"><input id="files" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.cbz,.pdf"><button id="upload">Process files</button></div>
+      <p class="hint">Images, PDF, CBZ · Up to 60 pages / 120 MB total</p>
+      <div class="row"><input id="url" type="url" placeholder="https://example.org/chapter or image.png" aria-label="Public comic URL"><button id="import">Import URL</button></div>
+      <p class="hint">URL mode works with public direct images and ordinary HTML image tags. Reader scripts, protected sites, and cross-domain images may not work.</p>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="card" id="editor">
+      <h2>2 · Review and adjust</h2>
+      <div class="row" style="margin-bottom:14px">
+        <label for="page">Page</label><select id="page"></select>
+        <button class="secondary" id="add">Add panel</button><button class="secondary" id="reset">Re-detect</button>
+        <label for="mode">Export</label><select id="mode"><option value="both">Full pages + panels</option><option value="pages">Full pages only</option><option value="panels">Panels only</option></select>
+        <label for="format">Format</label><select id="format"><option value="jpeg">JPEG</option><option value="png">PNG</option></select>
+        <label for="quality">JPEG quality</label><input id="quality" type="number" min="70" max="100" value="90" style="width:80px"><button id="export">Download ZIP</button>
+      </div>
+      <div class="workspace">
+        <div id="stage"><img id="pageImage" alt="Comic page"><svg id="overlay" aria-label="Panel rectangles"></svg></div>
+        <div><strong>Detected panels</strong><p class="hint">Drag a box to move it. Drag its yellow corner to resize. Click a row to select. Use Add panel for missed regions.</p><div id="panels"></div></div>
+      </div>
+    </section>
+    <section class="card" id="character" style="display:none">
+      <h2>3 · Character reference matching (experimental)</h2>
+      <p class="hint">Upload a cropped reference image of a character. The app ranks visually similar extracted panels and saves the best matches as PNG. This is a similarity heuristic, not reliable character identification; review the results.</p>
+      <div class="row">
+        <input type="file" id="reference" accept="image/png,image/jpeg,image/webp" aria-label="Character reference image"><button id="setReference">Set reference</button>
+        <label for="top">Max matches</label><input id="top" type="number" min="1" max="100" value="20" style="width:70px">
+        <label for="threshold">Min score</label><input id="threshold" type="number" min="0" max="1" step="0.05" value="0.45" style="width:80px"><button id="getMatches">Download matching PNGs</button>
+      </div>
+    </section>
+  </main>
+  <script>
+  (()=>{const $=id=>document.getElementById(id);let job=null,idx=0,selected=-1,drag=null;const status=t=>$('status').textContent=t;
+  async function request(url,options){const r=await fetch(url,options);if(!r.ok){let e;try{e=(await r.json()).detail}catch{}throw Error(e||`HTTP ${r.status}`)}return r}
+  function busy(on){$('upload').disabled=$('import').disabled=on;if(on)status('Processing…')}
+  async function load(promise){busy(true);try{job=await (await promise).json();idx=0;selected=-1;$('page').replaceChildren();job.pages.forEach((p,i)=>{let o=document.createElement('option');o.value=i;o.textContent=`${i+1}. ${p.name}`;$('page').append(o)});$('editor').style.display='block';$('character').style.display='block';show();status(`Ready: ${job.pages.length} page(s).`)}catch(e){status(`Error: ${e.message}`)}finally{busy(false)}}
+  $('upload').onclick=()=>{if(!$('files').files.length)return status('Choose one or more files.');const f=new FormData();for(const file of $('files').files)f.append('files',file);load(request('/api/upload',{method:'POST',body:f}))};
+  $('import').onclick=()=>{let url=$('url').value.trim();if(!url)return status('Enter a URL.');load(request('/api/url',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})}))};
+  $('page').onchange=()=>{idx=Number($('page').value);selected=-1;show()};
+  function show(){let p=job.pages[idx];$('pageImage').src=`/api/image/${job.session}/${idx}`;render()}
+  function render(){const p=job.pages[idx],svg=$('overlay');svg.setAttribute('viewBox',`0 0 ${p.width} ${p.height}`);svg.replaceChildren();p.boxes.forEach((b,i)=>{let r=document.createElementNS('http://www.w3.org/2000/svg','rect');r.setAttribute('x',b[0]);r.setAttribute('y',b[1]);r.setAttribute('width',b[2]-b[0]);r.setAttribute('height',b[3]-b[1]);r.setAttribute('class','box'+(selected===i?' selected':''));r.dataset.index=i;svg.append(r);if(i===selected){let h=document.createElementNS('http://www.w3.org/2000/svg','circle');h.setAttribute('cx',b[2]);h.setAttribute('cy',b[3]);h.setAttribute('r',Math.max(7,p.width*.009));h.setAttribute('class','handle');h.dataset.index=i;h.dataset.resize='1';svg.append(h)}});$('panels').replaceChildren();p.boxes.forEach((b,i)=>{let row=document.createElement('div');row.className='panelrow';let label=document.createElement('button');label.className='secondary';label.textContent=`Panel ${i+1}${selected===i?' ✓':''}`;label.onclick=()=>{selected=i;render()};let del=document.createElement('button');del.textContent='Remove';del.onclick=()=>{p.boxes.splice(i,1);selected=-1;render()};row.append(label,del);$('panels').append(row)})}
+  function point(e){let r=$('overlay').getBoundingClientRect(),p=job.pages[idx];return [(e.clientX-r.left)*p.width/r.width,(e.clientY-r.top)*p.height/r.height]}
+  $('overlay').addEventListener('pointerdown',e=>{let t=e.target;if(t.dataset.index===undefined)return;selected=Number(t.dataset.index);let b=job.pages[idx].boxes[selected];drag={start:point(e),box:[...b],resize:!!t.dataset.resize};$('overlay').setPointerCapture(e.pointerId);render()});
+  $('overlay').addEventListener('pointermove',e=>{if(!drag)return;let p=job.pages[idx],v=point(e),dx=v[0]-drag.start[0],dy=v[1]-drag.start[1],b=drag.box;let next;if(drag.resize){next=[b[0],b[1],Math.min(p.width,Math.max(b[0]+10,b[2]+dx)),Math.min(p.height,Math.max(b[1]+10,b[3]+dy))]}else{let x=Math.max(0,Math.min(p.width-(b[2]-b[0]),b[0]+dx)),y=Math.max(0,Math.min(p.height-(b[3]-b[1]),b[1]+dy));next=[x,y,x+b[2]-b[0],y+b[3]-b[1]]}p.boxes[selected]=next.map(Math.round);render()});
+  $('overlay').addEventListener('pointerup',()=>drag=null);$('overlay').addEventListener('pointercancel',()=>drag=null);
+  $('add').onclick=()=>{let p=job.pages[idx],w=p.width,h=p.height;p.boxes.push([Math.round(w*.25),Math.round(h*.25),Math.round(w*.75),Math.round(h*.75)]);selected=p.boxes.length-1;render()};
+  $('reset').onclick=()=>status('Re-detection requires reimporting the files in this prototype.');
+  $('setReference').onclick=async()=>{if(!job)return status('Import a comic first.');let f=$('reference').files[0];if(!f)return status('Select a character reference image.');try{let fd=new FormData();fd.append('file',f);await request(`/api/reference/${job.session}`,{method:'POST',body:fd});status('Reference loaded.')}catch(e){status('Error: '+e.message)}};
+  $('getMatches').onclick=async()=>{if(!job)return;try{status('Comparing panels to reference…');let r=await request('/api/matches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:job.session,boxes:job.pages.map(p=>p.boxes),top_n:Number($('top').value)||20,minimum:Number($('threshold').value)})});let blob=await r.blob(),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='character_matches_png.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status(`Exported ${r.headers.get('X-Match-Count')} candidate matches. Review the PNGs.`)}catch(e){status('Error: '+e.message)}};
+  $('export').onclick=async()=>{try{status('Creating ZIP…');let r=await request('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:job.session,boxes:job.pages.map(p=>p.boxes),mode:$('mode').value,image_format:$('format').value,quality:Math.max(70,Math.min(100,Number($('quality').value)||90))})});let blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='extracted_panels.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status('ZIP ready.')}catch(e){status(`Error: ${e.message}`)}};
+  })();
+  </script>
+</body>
+</html>
